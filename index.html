@@ -41625,14 +41625,20 @@ ${chronologicalContext || '日常生活状态。'}
                             cache.pUser = pUser;
 
                             if (checkedKeys.includes('name')) {
-                                cache.name = extractTag('gen_name') || manualName || '未命名剧本';
+                                let rawGenName = extractTag('gen_name').replace(/<[^>]+>/g, '').trim();
+                                cache.name = rawGenName || manualName || '未命名剧本';
                             } else {
                                 cache.name = manualName || '未命名剧本';
                             }
                             if (checkedKeys.includes('worldview')) cache.worldview = extractTag('gen_worldview');
                             if (checkedKeys.includes('chars')) cache.charsText = extractTag('gen_chars');
                             if (checkedKeys.includes('opening')) {
-                                cache.opening = extractTag('gen_opening');
+                                let rawGenOpening = extractTag('gen_opening')
+                                    .replace(/<chapter_info>[\s\S]*?<\/chapter_info>/gi, '')
+                                    .replace(/<(?:think|thoughts|thinking)>[\s\S]*?<\/(?:think|thoughts|thinking)>/gi, '')
+                                    .replace(/<\/?(?:content|kiss)[^>]*>/gi, '')
+                                    .trim();
+                                cache.opening = rawGenOpening;
                                 cache.chapterSampleRaw = extractTag('gen_chapter_sample');
                             }
 
@@ -52231,6 +52237,13 @@ ${storyTextRule}
                         ctn.innerHTML = `<div style="grid-column: span 2; text-align:center; padding:60px 20px; color:#a3a3a3; font-size:13px;">暂无档案，点击右上角新增剧本</div>`;
                         return;
                     }
+
+                    const escapeHtml = (str) => String(str || '')
+                        .replace(/&/g, '&amp;')
+                        .replace(/</g, '&lt;')
+                        .replace(/>/g, '&gt;')
+                        .replace(/"/g, '&quot;')
+                        .replace(/'/g, '&#39;');
                     
                     let sortedStories = [...appData.stories].sort((a, b) => {
                         let timeA = (a.history && a.history.length > 0) ? a.history[a.history.length - 1].ts : (a.ts || 0);
@@ -52241,16 +52254,24 @@ ${storyTextRule}
                     let html = '';
                     sortedStories.forEach(s => {
                         const defaultCover = 'data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%22100%25%22 height=%22100%25%22><rect width=%22100%25%22 height=%22100%25%22 fill=%22%23b3b3b3%22/></svg>';
-                        let descText = s.opening ? s.opening.substring(0, 32) + '...' : '暂无开场白';
+                        let safeTitle = escapeHtml(s.name || '未命名剧本');
+                        let cleanOpening = String(s.opening || '')
+                            .replace(/<chapter_info>[\s\S]*?<\/chapter_info>/gi, '')
+                            .replace(/<\/?(?:content|kiss|thoughts?|think|status_modules|choices)[^>]*>/gi, '')
+                            .trim();
+                        let finalOpeningText = cleanOpening || String(s.opening || '').trim();
+                        let rawDesc = finalOpeningText ? (finalOpeningText.length > 32 ? finalOpeningText.substring(0, 32) + '...' : finalOpeningText) : '暂无开场白';
+                        let descText = escapeHtml(rawDesc);
+                        let safeId = this.escapeAttr(s.id);
                         html += `
-                        <div class="story-card-item" onclick="window.StoryApp.openStory('${s.id}')">
+                        <div class="story-card-item" onclick="window.StoryApp.openStory('${safeId}')">
                             <div class="story-card-cover-bg" style="background-image:url('${s.cover || defaultCover}')"></div>
                             <div class="story-card-mask"></div>
-                            <button type="button" class="story-card-kebab" onclick="event.stopPropagation(); window.StoryApp.openEditModal('${s.id}')">
+                            <button type="button" class="story-card-kebab" onclick="event.stopPropagation(); window.StoryApp.openEditModal('${safeId}')">
                                 <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="12" r="2.2"></circle><circle cx="19" cy="12" r="2.2"></circle><circle cx="5" cy="12" r="2.2"></circle></svg>
                             </button>
                             <div class="story-card-content">
-                                <div class="story-card-title">${s.name}</div>
+                                <div class="story-card-title">${safeTitle}</div>
                                 <div class="story-card-desc">${descText}</div>
                             </div>
                         </div>`;
